@@ -12,7 +12,7 @@ import {
   parseCommandLineArgs,
   setupSignalHandlers,
   version
-} from "./chunk-WRFDRCZW.js";
+} from "./chunk-IZXD6PE4.js";
 
 // src/client.ts
 import { EventEmitter } from "events";

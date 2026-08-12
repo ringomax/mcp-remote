@@ -21056,6 +21056,13 @@ function shouldIncludeTool(ignorePatterns, toolName) {
 import open from "open";
 import { sanitizeUrl } from "strict-url-sanitise";
 import { randomUUID } from "node:crypto";
+function scopeNames(scope) {
+  return new Set(scope?.trim().split(/\s+/).filter(Boolean) ?? []);
+}
+function includesRequestedScopes(grantedScope, requestedScope) {
+  const granted = scopeNames(grantedScope);
+  return [...scopeNames(requestedScope)].every((scope) => granted.has(scope));
+}
 var NodeOAuthClientProvider = class {
   /**
    * Creates a new NodeOAuthClientProvider
@@ -21207,6 +21214,15 @@ var NodeOAuthClientProvider = class {
     debugLog("Token request stack trace:", new Error().stack);
     const tokens = await readJsonFile(this.serverUrlHash, "tokens.json", OAuthTokensSchema);
     if (tokens) {
+      const requestedScope = this.getEffectiveScope();
+      if (!includesRequestedScopes(tokens.scope, requestedScope)) {
+        debugLog("Stored OAuth token does not cover the requested scopes; reauthorization is required", {
+          grantedScopes: tokens.scope ?? "(not recorded)",
+          requestedScopes: requestedScope
+        });
+        await this.invalidateCredentials("tokens");
+        return void 0;
+      }
       const timeLeft = tokens.expires_in || 0;
       if (typeof tokens.expires_in !== "number" || tokens.expires_in < 0) {
         debugLog("\u26A0\uFE0F WARNING: Invalid expires_in detected while reading tokens \u26A0\uFE0F", {
@@ -21245,7 +21261,10 @@ var NodeOAuthClientProvider = class {
       expiresIn: `${timeLeft} seconds`,
       expiresInValue: tokens.expires_in
     });
-    await writeJsonFile(this.serverUrlHash, "tokens.json", tokens);
+    await writeJsonFile(this.serverUrlHash, "tokens.json", {
+      ...tokens,
+      scope: tokens.scope ?? this.getEffectiveScope()
+    });
   }
   /**
    * Redirects the user to the authorization URL
